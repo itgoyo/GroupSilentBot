@@ -1,0 +1,25 @@
+# 环境变量（含 bot token，切勿提交）
+.env
+
+# 运行时生成的配置文件
+config.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+dist/
+build/
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+*.swp
