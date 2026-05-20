@@ -397,6 +397,16 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
             conf["temp_unmuted"] = []
             changed = True
 
+            # 找出当前命中的时间段
+            active_period = next((p for p in conf["periods"] if is_in_period(p)), None)
+            period_str = f"{active_period['start']} ~ {active_period['end']}" if active_period else "未知"
+
+            # 列出所有时间段
+            all_periods_str = "\n".join(
+                f"  {i}. {p['start']} ~ {p['end']}"
+                for i, p in enumerate(conf["periods"], 1)
+            )
+
             admin_ids = await get_admin_ids(context.bot, chat_id)
             known = conf.get("known_members", [])
             muted_count = 0
@@ -408,9 +418,12 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
             try:
                 await context.bot.send_message(
                     chat_id,
-                    f"🔇 禁言时间段已开始。\n"
-                    f"所有普通成员已被禁言（共 {muted_count} 人）。\n"
-                    f"管理员不受影响，仍可正常发言。",
+                    f"🔇 禁言时间段已开始\n"
+                    f"━━━━━━━━━━━━━━\n"
+                    f"⏰ 当前时段：{period_str}（北京时间）\n"
+                    f"👥 已禁言成员：{muted_count} 人\n"
+                    f"👑 管理员不受影响，仍可正常发言\n\n"
+                    f"📋 本群全部禁言时段：\n{all_periods_str}",
                 )
             except Exception as e:
                 logger.warning("send_message failed for %s: %s", chat_id_str, e)
@@ -421,6 +434,11 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
             conf["temp_unmuted"] = []
             changed = True
 
+            all_periods_str = "\n".join(
+                f"  {i}. {p['start']} ~ {p['end']}"
+                for i, p in enumerate(conf["periods"], 1)
+            )
+
             admin_ids = await get_admin_ids(context.bot, chat_id)
             known = conf.get("known_members", [])
             for uid in known:
@@ -430,7 +448,9 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
             try:
                 await context.bot.send_message(
                     chat_id,
-                    "🔊 禁言时间段已结束，所有成员恢复正常发言。",
+                    f"🔊 禁言时间段已结束，所有成员恢复正常发言\n"
+                    f"━━━━━━━━━━━━━━\n"
+                    f"📋 本群全部禁言时段：\n{all_periods_str}",
                 )
             except Exception as e:
                 logger.warning("send_message failed for %s: %s", chat_id_str, e)
