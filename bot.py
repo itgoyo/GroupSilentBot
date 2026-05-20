@@ -432,7 +432,7 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
                     f"👥 已禁言成员：{muted_count} 人\n"
                     f"👑 管理员不受影响，仍可正常发言\n\n"
                     f"📋 本群全部禁言时段：\n{all_periods_str}\n\n"
-                    f"在此期间可以先自行使用以下机器人私聊⏬⏬⏬",
+                    f"⏬在此期间可以先自行使用以下机器人私聊⏬",
                     reply_markup=ad_keyboard,
                 )
             except Exception as e:
