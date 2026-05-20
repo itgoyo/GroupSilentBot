@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from telegram import Update, ChatPermissions
+from telegram import Update, ChatPermissions, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -416,6 +416,14 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
                     muted_count += 1
 
             try:
+                ad_keyboard = InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🔍打开SOSO",  url="https://t.me/soso?start=a_7202424896")],
+                    [InlineKeyboardButton("🔍打开XBSO",  url="https://t.me/xbso?start=a_7202424896")],
+                    [InlineKeyboardButton("🔍打开SMSS",  url="https://t.me/smss?start=spread_7202424896")],
+                    [InlineKeyboardButton("🔍打开超级索引", url="https://t.me/CJSY?start=7202424896")],
+                    [InlineKeyboardButton("🔍打开JISO",  url="https://t.me/jiso?start=a_6294881820")],
+                    [InlineKeyboardButton("🔍打开KUAI",  url="https://t.me/kuai?start=a_3B44YPB")],
+                ])
                 await context.bot.send_message(
                     chat_id,
                     f"🔇 禁言时间段已开始\n"
@@ -423,7 +431,9 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
                     f"⏰ 当前时段：{period_str}（北京时间）\n"
                     f"👥 已禁言成员：{muted_count} 人\n"
                     f"👑 管理员不受影响，仍可正常发言\n\n"
-                    f"📋 本群全部禁言时段：\n{all_periods_str}",
+                    f"📋 本群全部禁言时段：\n{all_periods_str}\n\n"
+                    f"在此期间可以先自行使用以下机器人私聊⏬⏬⏬",
+                    reply_markup=ad_keyboard,
                 )
             except Exception as e:
                 logger.warning("send_message failed for %s: %s", chat_id_str, e)
