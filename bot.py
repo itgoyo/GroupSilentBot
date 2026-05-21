@@ -110,11 +110,11 @@ async def get_admin_ids(bot, chat_id: int) -> set:
         return {bot.id}
 
 
-async def mute_user(bot, chat_id: int, user_id: int) -> None:
+# 全群禁言：修改群组默认权限，新老成员均受约束
+async def mute_group(bot, chat_id: int) -> None:
     try:
-        await bot.restrict_chat_member(
+        await bot.set_chat_permissions(
             chat_id,
-            user_id,
             ChatPermissions(
                 can_send_messages=False,
                 can_send_other_messages=False,
@@ -126,9 +126,29 @@ async def mute_user(bot, chat_id: int, user_id: int) -> None:
             ),
         )
     except Exception as e:
-        logger.warning("mute_user %s in %s failed: %s", user_id, chat_id, e)
+        logger.warning("mute_group %s failed: %s", chat_id, e)
 
 
+# 全群解禁：恢复群组默认权限
+async def unmute_group(bot, chat_id: int) -> None:
+    try:
+        await bot.set_chat_permissions(
+            chat_id,
+            ChatPermissions(
+                can_send_messages=True,
+                can_send_other_messages=True,
+                can_add_web_page_previews=True,
+                can_send_polls=True,
+                can_change_info=False,
+                can_invite_users=True,
+                can_pin_messages=False,
+            ),
+        )
+    except Exception as e:
+        logger.warning("unmute_group %s failed: %s", chat_id, e)
+
+
+# 单个成员临时解禁（/unmute 命令专用）
 async def unmute_user(bot, chat_id: int, user_id: int) -> None:
     try:
         await bot.restrict_chat_member(
@@ -397,6 +417,9 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
             conf["temp_unmuted"] = []
             changed = True
 
+            # 修改群组默认权限为全员禁言（新老成员均受约束）
+            await mute_group(context.bot, chat_id)
+
             # 找出当前命中的时间段
             active_period = next((p for p in conf["periods"] if is_in_period(p)), None)
             period_str = f"{active_period['start']} ~ {active_period['end']}" if active_period else "未知"
@@ -406,14 +429,6 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
                 f"  {i}. {p['start']} ~ {p['end']}"
                 for i, p in enumerate(conf["periods"], 1)
             )
-
-            admin_ids = await get_admin_ids(context.bot, chat_id)
-            known = conf.get("known_members", [])
-            muted_count = 0
-            for uid in known:
-                if uid not in admin_ids:
-                    await mute_user(context.bot, chat_id, uid)
-                    muted_count += 1
 
             try:
                 ad_keyboard = InlineKeyboardMarkup([
@@ -429,7 +444,7 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
                     f"🔇 禁言时间段已开始\n"
                     f"━━━━━━━━━━━━━━\n"
                     f"⏰ 当前时段：{period_str}（北京时间）\n"
-                    f"👥 已禁言成员：{muted_count} 人\n"
+                    f"🔒 全体成员（含新加入者）均已禁言\n"
                     f"👑 管理员不受影响，仍可正常发言\n\n"
                     f"📋 本群全部禁言时段：\n{all_periods_str}\n\n"
                     f"⏬在此期间可以先自行使用以下机器人私聊⏬",
@@ -444,16 +459,13 @@ async def job_check_schedule(context: ContextTypes.DEFAULT_TYPE) -> None:
             conf["temp_unmuted"] = []
             changed = True
 
+            # 恢复群组默认权限，全员解禁
+            await unmute_group(context.bot, chat_id)
+
             all_periods_str = "\n".join(
                 f"  {i}. {p['start']} ~ {p['end']}"
                 for i, p in enumerate(conf["periods"], 1)
             )
-
-            admin_ids = await get_admin_ids(context.bot, chat_id)
-            known = conf.get("known_members", [])
-            for uid in known:
-                if uid not in admin_ids:
-                    await unmute_user(context.bot, chat_id, uid)
 
             try:
                 await context.bot.send_message(
@@ -489,7 +501,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         known.append(user.id)
         save_config(config)
 
-    # During mute period: delete message if user is not admin / temp unmuted
+    # 禁言期间兜底：删除漏网消息（全群权限应已阻止，此处作双重保险）
     if conf.get("is_muting") and is_mute_time(conf["periods"]):
         admin_ids = await get_admin_ids(context.bot, update.effective_chat.id)
         temp_unmuted = conf.get("temp_unmuted", [])
@@ -499,8 +511,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 await update.message.delete()
             except Exception as e:
                 logger.warning("delete message failed: %s", e)
-            # Ensure the user is still restricted (catches cases where restrict missed)
-            await mute_user(context.bot, update.effective_chat.id, user.id)
 
 
 # ---------------------------------------------------------------------------
@@ -515,21 +525,14 @@ async def handle_new_member(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     config = load_config()
     conf = get_chat_conf(config, chat_id_str)
 
-    admin_ids = await get_admin_ids(context.bot, update.effective_chat.id)
-
-    # Track and conditionally mute new members
+    # 仅追踪成员，无需单独禁言：
+    # 群组默认权限已通过 set_chat_permissions 设为禁言，新成员加入即受约束
     known = conf.setdefault("known_members", [])
     for member in update.message.new_chat_members:
         if member.is_bot:
             continue
         if member.id not in known:
             known.append(member.id)
-        if (
-            conf.get("is_muting")
-            and is_mute_time(conf["periods"])
-            and member.id not in admin_ids
-        ):
-            await mute_user(context.bot, update.effective_chat.id, member.id)
 
     save_config(config)
 
@@ -550,6 +553,25 @@ async def post_init(app) -> None:
         BotCommand("status",       "查看当前群组状态"),
     ]
     await app.bot.set_my_commands(commands)
+
+    # 启动时自检：若当前在禁言时段，立即应用全群权限（防止重启后出现空窗期）
+    config = load_config()
+    for chat_id_str, conf in config.items():
+        if not conf.get("periods"):
+            continue
+        chat_id = int(chat_id_str)
+        if is_mute_time(conf["periods"]):
+            if not conf.get("is_muting"):
+                conf["is_muting"] = True
+                save_config(config)
+            await mute_group(app.bot, chat_id)
+            logger.info("Startup: applied mute_group for chat %s", chat_id_str)
+        else:
+            if conf.get("is_muting"):
+                conf["is_muting"] = False
+                save_config(config)
+            await unmute_group(app.bot, chat_id)
+            logger.info("Startup: applied unmute_group for chat %s", chat_id_str)
 
 
 def main() -> None:
